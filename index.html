@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SNIPER V6.5 DIAGNÓSTICO</title>
+<style>
+body{margin:0;font-family:Arial,sans-serif;background:#08111f;color:#eef4ff}
+.wrap{max-width:1100px;margin:auto;padding:18px}
+.card{background:#0d1a30;border:1px solid #27425f;border-radius:16px;padding:16px;margin-bottom:16px}
+button{padding:12px 14px;border-radius:10px;border:1px solid #33506f;background:#12253e;color:#eef4ff;cursor:pointer;font-weight:700}
+.green{background:#34d399;color:#082316;border:none}
+.red{background:#ef4444;color:#fff;border:none}
+.yellow{background:#fbbf24;color:#382100;border:none}
+.title{font-size:36px;font-weight:900;margin:0 0 8px}
+.small{font-size:13px;color:#9fb2d0}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.badge{display:inline-block;padding:6px 10px;border-radius:999px;font-size:12px;font-weight:700}
+.ok{background:#154634;color:#a6f0cc}
+.fail{background:#592129;color:#ffb1b1}
+.warn{background:#574517;color:#ffe494}
+pre{white-space:pre-wrap;word-break:break-word;background:#08111f;border:1px solid #27425f;padding:12px;border-radius:12px}
+@media(max-width:900px){.row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <div class="title">SNIPER V6.5 DIAGNÓSTICO</div>
+    <div class="small">Essa versão não tenta filtrar entrada. Ela só testa separadamente a API principal e o ESPN fallback, para mostrar onde está quebrando.</div>
+    <div style="margin-top:12px">
+      <button id="run" class="green">Rodar diagnóstico</button>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="card">
+      <h3>API principal</h3>
+      <div id="apiStatus" class="small">Aguardando teste...</div>
+      <pre id="apiOut">-</pre>
+    </div>
+    <div class="card">
+      <h3>ESPN fallback</h3>
+      <div id="espnStatus" class="small">Aguardando teste...</div>
+      <pre id="espnOut">-</pre>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Resumo final</h3>
+    <div id="summary" class="small">Sem teste ainda.</div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+function badge(ok, warn){
+  if (ok === true) return '<span class="badge ok">OK</span>';
+  if (warn) return '<span class="badge warn">PARCIAL</span>';
+  return '<span class="badge fail">FALHOU</span>';
+}
+
+async function run(){
+  $('apiStatus').textContent = 'Testando...';
+  $('espnStatus').textContent = 'Testando...';
+  $('apiOut').textContent = 'Carregando...';
+  $('espnOut').textContent = 'Carregando...';
+  $('summary').textContent = 'Rodando diagnóstico...';
+
+  let apiData = null, espnData = null;
+
+  try{
+    const r = await fetch('/api/health?source=api', {cache:'no-store'});
+    apiData = await r.json();
+    $('apiStatus').innerHTML = badge(apiData.ok, apiData.partial) + ' ' + (apiData.message || '');
+    $('apiOut').textContent = JSON.stringify(apiData, null, 2);
+  }catch(e){
+    $('apiStatus').innerHTML = badge(false) + ' erro de fetch';
+    $('apiOut').textContent = String(e);
+  }
+
+  try{
+    const r = await fetch('/api/health?source=espn', {cache:'no-store'});
+    espnData = await r.json();
+    $('espnStatus').innerHTML = badge(espnData.ok, espnData.partial) + ' ' + (espnData.message || '');
+    $('espnOut').textContent = JSON.stringify(espnData, null, 2);
+  }catch(e){
+    $('espnStatus').innerHTML = badge(false) + ' erro de fetch';
+    $('espnOut').textContent = String(e);
+  }
+
+  const apiOk = apiData && apiData.ok;
+  const espnOk = espnData && espnData.ok;
+
+  let summary = '';
+  if (apiOk && espnOk) {
+    summary = 'Os dois estão respondendo. O problema da versão anterior provavelmente era excesso de chamadas ou lógica do endpoint.';
+  } else if (apiOk && !espnOk) {
+    summary = 'A API principal responde. O ESPN fallback está falhando.';
+  } else if (!apiOk && espnOk) {
+    summary = 'A API principal falha. O ESPN fallback responde.';
+  } else {
+    summary = 'Os dois estão falhando. O problema pode ser chave inválida, timeout, rota ESPN ruim, ou bloqueio de rede no deploy.';
+  }
+  $('summary').textContent = summary;
+}
+
+$('run').onclick = run;
+</script>
+</body>
+</html>
